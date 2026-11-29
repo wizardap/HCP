@@ -20,10 +20,10 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Default: 701 to 1001 into benchmark_machine2
+# Default: 701 to 1001 into results/benchmark_machine2
 START_ID="${1:-701}"
 END_ID="${2:-1001}"
-OUTPUT_DIR="${3:-benchmark_machine2}"
+OUTPUT_DIR="${3:-results/benchmark_machine2}"
 
 echo "[MACHINE 2] Initializing benchmark for Graphs $START_ID to $END_ID..."
 echo "[MACHINE 2] Output directory: $OUTPUT_DIR"
