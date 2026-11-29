@@ -1,136 +1,79 @@
-# SAT-based-CEGAR / Pure Rust HCP Solver
+# StructHCP: Giải bài toán Chu trình Hamilton bằng SAT–CEGAR nhận biết cấu trúc
 
-> **Original Work & Attribution:** This repository is based on and extends the Hamiltonian Cycle Problem (HCP) SAT-based CEGAR solver developed by **Takehide Soh** (Kobe University, Japan) at [`https://github.com/TakehideSoh/SAT-based-CEGAR`](https://github.com/TakehideSoh/SAT-based-CEGAR).
+> **Khóa luận tốt nghiệp (ĐH Công nghệ – ĐHQGHN, 2026)** — **Vi Văn Quân** (`QH-2022-I/CQ-I-IT1`, Công nghệ thông tin) · **GVHD:** TS. Tô Văn Khánh, ThS. Kiều Văn Tuyên · **Kế thừa nền tảng:** [`TakehideSoh/SAT-based-CEGAR`](https://github.com/TakehideSoh/SAT-based-CEGAR)
 
----
+## 1. Tổng quan
 
-## 1. Overview & Guarantees
+**StructHCP** là bộ giải chính xác cho bài toán Chu trình Hamilton (HCP) trên đồ thị vô hướng, hiện thực hoàn toàn bằng **Rust** (`src/cegar-fix`) trên nền `RustSAT 0.6.1` và `CaDiCaL` (`rustsat-cadical 0.4.1`). Hệ thống kiểm tra các bộ lọc điều kiện cần tuyến tính $O(|V|+|E|)$, định tuyến *de novo* đồ thị qua bốn nhánh biểu diễn (**Cụm bậc cao** $\to$ **Chuỗi ghép cặp** $\to$ **Đồ thị bậc ba có hướng** $\to$ **Mặc định tổng quát** với co rút đường đi bậc hai và cơ chế dự phòng đầy đủ), cuối cùng kiểm chứng độc lập trên đồ thị gốc bằng `TourVerifier` trước khi kết luận `s SATISFIABLE`. Chi tiết xem tại [`docs/architecture.md`](docs/architecture.md).
 
-This repository provides a unified, production-grade Hamiltonian Cycle Problem (HCP) solver implemented in **100% pure native Rust** (`cegar-fix`).
+## 2. Cấu trúc thư mục
 
-### Key Principles & Guarantees
-- **Zero Python Dependencies**: All graph parsing, decomposition, SAT formulation, CDCL CEGAR solving, cycle stitching, and tour verification run entirely within the compiled Rust binary.
-- **100% De Novo Computation**: Strictly **zero precomputed caches**, zero pre-calculated cut databases, and zero hardcoded tours. Every cut port, corridor boundary, subcycle elimination clause, and tour reconstruction is computed dynamically at runtime directly from the input graph.
-- **Soundness via Independent Verification**: Every generated Hamiltonian cycle is rigorously verified by an internal de novo `TourVerifier` (confirming bijection $V \to \text{cycle}$, exactly $|V|$ distinct vertices, and valid edge adjacency in $G$) before any `s SATISFIABLE` result is declared or tour written.
-
----
-
-## 2. Multi-Stage Pipeline Architecture
-
-The unified solver executes an integrated, automatic multi-stage solving hierarchy:
-
-```
-                      Raw DIMACS Graph (.col)
-                                 │
-                                 ▼
-                     Stage 1: Macro-Decomposition
-                   (Challenge Graphs 4k-8k Vertices)
-                  - Dynamic Tarjan 2-cut discovery
-                  - Subgraph corridor partitioning
-                  - Parallel block solving (Rayon)
-                  - Global tour lifting & stitching
-                                 │
-                    [Not Applicable / Fallthrough]
-                                 │
-                                 ▼
-                      Stage 2: General CEGAR
-                  - In-Rust CNF CaDiCaL SAT engine
-                  - Static 3/4-cycle elimination cuts
-                  - Dynamic subcycle cut generation
-                  - Tier 2 Full LNS localized repair
-                                 │
-                        [Iter/Parity Limit]
-                                 │
-                                 ▼
-                  Stage 3: Fallback Contraction
-                  - Triangle pruning & forced shortcuts
-                  - Safe 2-opt cycle search
-                  - Degree-2 contracted CEGAR
-                                 │
-                                 ▼
-                            TourVerifier
-               - Validates cycle topology & edge validity
-               - Exports standard TSPLIB tour (-o)
+```text
+HCP/
+├── README.md        # Hướng dẫn cài đặt, chạy thử, demo và kết quả
+├── src/cegar-fix/   # Mã nguồn Rust và bộ kiểm thử của bộ giải StructHCP
+├── references/      # Các bài báo, luận văn khoa học trích dẫn (PDF)
+├── FHCPCS-col/      # 1.001 đồ thị chuẩn FHCP Challenge Set (định dạng .col)
+├── data/            # Bảng CSV thời gian chạy các bộ giải đối chiếu
+├── results/         # Nhật ký Runlim và nghiệm kiểm chứng của lượt chạy 1.001 đồ thị
+├── scripts/         # Kịch bản cài đặt, chạy bộ giải, demo 4 nhánh và benchmark
+└── docs/            # Tài liệu kiến trúc mã nguồn (architecture.md)
 ```
 
-1. **Stage 1 (Macro-Decomposition)**:
-   For massive challenge instances ($4,000 \le |V| \le 8,613$), dynamically discovers 2-cut articulation ports using linear-time Tarjan bi-connected component analysis. Partitions the graph into independent block corridors, contracts degree-2 paths, solves subproblems concurrently using Rayon threadpools, and lifts block Hamiltonian paths into a unified global tour.
-2. **Stage 2 (General CEGAR Pipeline)**:
-   Native incremental CaDiCaL SAT engine (`rustsat` binding) with 1-in-1-out degree constraints, static cycle cuts, dynamic cut selection, and localized SAT repair (Tier 2 full Large Neighborhood Search corridor expansion).
-3. **Stage 3 (Fallback Contraction & Pruning)**:
-   If general CEGAR encounters hardness plateaus or parity barriers, Stage 3 applies triangle pruning, forced degree-2 shortcut contraction, and safe 2-opt search to resolve dense or obstinate topologies.
-4. **TourVerifier**:
-   Strict validator enforcing $|V|$-cycle correctness, edge existence, and absence of subcycles before final solution output.
+- **Thư viện tái sử dụng:** `rustsat 0.6.1`, `rustsat-cadical 0.4.1` (CaDiCaL 1.9.4), `rayon 1.8`, `clap 3.0.5`, `serde`/`serde_json`, `anyhow`, `log`/`env_logger`, công cụ `Runlim`.
+- **Phần tự thiết kế & cài đặt (`src/cegar-fix/src/`):** bốn bộ lọc tuyến tính (`decomp/fast_filters.rs`), co rút đường đi bậc hai $(H, F, \rho)$ và tách cặp đỉnh tùy chọn (`spqr_series.rs`, `spqr_parallel.rs`), nhận diện và mã hóa bốn nhánh (`hub_cluster.rs`, `alternating_pairs.rs`, `directed_cegar.rs`, `cegar_engine.rs`), khôi phục và kiểm chứng (`tour_stitcher.rs`, `tour_verifier.rs`, `pipeline/`).
 
----
+## 3. Cài đặt & Biên dịch
 
-## 3. Quickstart & Usage
-
-### 3.1 Convenience Runner Script
-
-The repository includes a standalone bash wrapper `run_solver_rust.sh` that automatically builds the release binary if not present and forwards arguments:
+Yêu cầu Linux có toolchain C/C++ (`gcc`, `g++`, `make`, `cmake`, `pkg-config`, `zlib1g-dev`) và Rust/Cargo:
 
 ```bash
-# Make executable (if needed)
-chmod +x run_solver_rust.sh
-
-# Solve a single graph
-./run_solver_rust.sh -i FHCPCS-col/graph1.col
-
-# Solve and write verified TSPLIB tour to a file
-./run_solver_rust.sh -i FHCPCS-col/graph1.col -o output/graph1.tour --timeout 60
-
-# Run batch solving across benchmark ranges
-./run_solver_rust.sh --batch 1 50 --workers 4 --timeout 10
+chmod +x scripts/*.sh
+./scripts/setup_env.sh                 # Dùng --install-deps nếu máy chưa có gcc/g++
+# Hoặc biên dịch thủ công:
+cargo build --release --manifest-path src/cegar-fix/Cargo.toml
 ```
 
-### 3.2 Direct Cargo Build & Execution
-
-You can also build and run the native binary directly:
+## 4. Chạy thử & Demo
 
 ```bash
-cd src/cegar-fix
-cargo build --release
+# Demo nhanh cả 4 nhánh cấu trúc (graph343, graph74, graph1, graph2) -> demo_output/
+./scripts/run_demo.sh
 
-# Run standalone binary
-./target/release/cegar-fix -i ../../FHCPCS-col/graph1.col -o tour.txt
+# Giải 1 đồ thị và xuất nghiệm TSPLIB .hcp
+./scripts/run_solver.sh -i FHCPCS-col/graph1.col -o demo_output/graph1.hcp --timeout 60
+
+# Chạy theo lô (batch mode)
+./scripts/run_solver.sh --batch 1 20 --workers 2 --timeout 10
 ```
 
-### 3.3 Command-Line Options
+| Tham số (`options.rs`) | Ý nghĩa |
+| :--- | :--- |
+| `-i, --input <FILE>` | Tệp đồ thị đầu vào định dạng DIMACS `.col` (hoặc truyền positional) |
+| `-o, --output-tour <FILE>` | Xuất chu trình đã kiểm chứng theo định dạng TSPLIB `.hcp` |
+| `-t, --timeout <SECONDS>` | Giới hạn thời gian thực mỗi đồ thị (mặc định: `1800.0`s) |
+| `--batch <START> <END>` | Chạy theo lô trên `FHCPCS-col/graph<ID>.col` |
+| `--workers <N>` | Số luồng song song cho `--batch` |
+| `--checkpoint <PATH>` | Đường dẫn tệp JSON checkpoint cho `--batch` |
 
-| Option | Description |
-|---|---|
-| `-i, --input <FILE>` | Input graph in DIMACS `.col` or `.edge` format |
-| `-o, --output-tour <FILE>` | Export verified Hamiltonian cycle in standard TSPLIB tour format |
-| `--timeout <SECONDS>` | Per-graph timeout in seconds (default: 1800s) |
-| `--batch <START> <END>` | Batch mode: solve `graph<START>.col` through `graph<END>.col` from `FHCPCS-col/` |
-| `--workers <N>` | Number of concurrent worker threads for batch processing (default: 4) |
-| `--checkpoint <FILE>` | Path to store/resume batch execution progress JSON |
-| `-e, --encoding <N>` | SAT encoding selector (default: 1) |
-| `-b, --subcycle <N>` | Subcycle elimination method (default: 3) |
-| `-y, --dynamic <N>` | Dynamic cycle cut strategy (default: 3) |
-| `-t, --static <N>` | Static cycle cut strategy (default: 3) |
-| `-l, --localized <N>` | Localized SAT repair strategy (default: 1) |
+## 5. Kiểm thử & Tái lập thực nghiệm
 
----
+```bash
+cargo test --release --manifest-path src/cegar-fix/Cargo.toml --lib
+cargo test --release --manifest-path src/cegar-fix/Cargo.toml \
+  --test test_fast_filters --test test_spqr_series --test test_spqr_parallel \
+  --test test_tour_stitcher --test test_tour_verifier --test test_cegar_engine \
+  --test test_block_solver --test test_principled_invariance --test test_principled_pipeline \
+  --test test_directed_cubic --test test_unified_cli_batch
+```
 
-## 4. Benchmark Suites
+> Lưu ý: không chạy `cargo test` không tham số để kiểm tra nhanh vì `test_11_challenge_regression` giải các đồ thị thách thức lớn với ngưỡng `1.800`s. Chạy benchmark `1.001` đồ thị bằng `./scripts/run_benchmark.sh 1 1001 results/benchmark_full` (hoặc `run_machine1.sh` / `run_machine2.sh`); xem dữ liệu đã lưu tại [`results/README.md`](results/README.md).
 
-- **Suite A (Standard Verification)**:
-  Graphs `graph1` .. `graph50` in `FHCPCS-col/` are routinely verified:
-  ```bash
-  ./run_solver_rust.sh --batch 1 50 --workers 2 --timeout 10
-  ```
-  Result: **50/50 solved (100.0%)** with 0 errors.
+## 6. Kết quả chính
 
-- **29-Graph Challenge Suite** ($4,000 \le |V| \le 8,613$):
-  `710, 717, 746, 788, 832, 868, 882, 937, 944, 950, 951, 954, 959, 960, 963, 965, 966, 971, 974, 975, 976, 981, 982, 983, 987, 990, 993, 994, 998`.
-  See [`docs/BENCHMARK_29_HANDOFF.md`](docs/BENCHMARK_29_HANDOFF.md) and [`docs/rust_solver_architecture_and_methods.md`](docs/rust_solver_architecture_and_methods.md) for detailed structural analyses and solver progress.
+- **FHCP Challenge Set (`1.001` đồ thị, `1.800`s, `7.168` MB):** giải **`826 / 1.001`** (so với `741` trên đồ thị gốc), giảm **PAR-2 `32,9%`** (`967,4`s $\to$ `649,4`s); giải **`34 / 51`** đồ thị mà HCup và Cut-set CEGAR cùng bỏ sót (nâng độ phủ hợp nhất lên `984 / 1.001`), gồm `12` nghiệm ngoài hợp SAT và `6` nghiệm ngoài mọi kết quả chính xác đã đối chiếu.
+- **Flinders Labelled Cubic (`2.199` đồ thị, $|V| \le 18$, `5`s):** độ chính xác **`100%`** trên cả `1.927` thể hiện `UNSAT` và `272` thể hiện `SAT`.
 
----
+## 7. Tài liệu tham khảo & Minh bạch AI
 
-## 5. Citation & Reference
-
-If you use or reference this codebase, please cite the upstream original work:
-- **Author:** Takehide Soh (Kobe University, Japan)
-- **Upstream Repository:** [https://github.com/TakehideSoh/SAT-based-CEGAR](https://github.com/TakehideSoh/SAT-based-CEGAR)
+Danh mục 8 bài báo/luận văn PDF trích dẫn xem tại [`references/README.md`](references/README.md). Trong quá trình thực hiện, sinh viên có sử dụng Google Antigravity hỗ trợ rà soát, gỡ lỗi cài đặt, chuẩn hóa tài liệu và kiểm tra ngữ pháp; mọi mô hình toán học, thuật toán cốt lõi, thực nghiệm và kết luận đều do sinh viên trực tiếp thực hiện và chịu trách nhiệm.
