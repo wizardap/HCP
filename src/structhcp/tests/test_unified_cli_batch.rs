@@ -1,4 +1,4 @@
-use cegar_fix::solver_pipeline::{find_graph_file, save_checkpoint_atomic, solve_single_graph, BatchItemResult};
+use structhcp::solver_pipeline::{find_graph_file, save_checkpoint_atomic, solve_single_graph, BatchItemResult};
 use std::fs;
 use std::path::Path;
 

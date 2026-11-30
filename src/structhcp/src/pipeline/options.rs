@@ -385,7 +385,7 @@ mod tests {
     #[test]
     fn test_options_missing_input_returns_err() {
         let app = get_options_app();
-        let matches = app.try_get_matches_from(vec!["cegar-fix"]).unwrap();
+        let matches = app.try_get_matches_from(vec!["structhcp"]).unwrap();
         let res = Options::try_from_matches(&matches);
         assert!(res.is_err());
         assert!(res.unwrap_err().contains("No input graph specified"));
@@ -395,7 +395,7 @@ mod tests {
     fn test_options_single_graph_success() {
         let app = get_options_app();
         let matches = app
-            .try_get_matches_from(vec!["cegar-fix", "-i", "test.col", "-t", "15"])
+            .try_get_matches_from(vec!["structhcp", "-i", "test.col", "-t", "15"])
             .unwrap();
         let res = Options::try_from_matches(&matches);
         assert!(res.is_ok());
@@ -409,7 +409,7 @@ mod tests {
     fn test_options_batch_mode_success() {
         let app = get_options_app();
         let matches = app
-            .try_get_matches_from(vec!["cegar-fix", "--batch", "1", "10", "--workers", "4"])
+            .try_get_matches_from(vec!["structhcp", "--batch", "1", "10", "--workers", "4"])
             .unwrap();
         let res = Options::try_from_matches(&matches);
         assert!(res.is_ok());

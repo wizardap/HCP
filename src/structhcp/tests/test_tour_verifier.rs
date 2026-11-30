@@ -1,5 +1,5 @@
-use cegar_fix::graph::Graph;
-use cegar_fix::tour_verifier::TourVerifier;
+use structhcp::graph::Graph;
+use structhcp::tour_verifier::TourVerifier;
 use std::fs;
 
 #[test]

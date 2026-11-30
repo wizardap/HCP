@@ -1,5 +1,5 @@
-use cegar_fix::core::tour_verifier::TourVerifier;
-use cegar_fix::pipeline::solver_pipeline::solve_single_graph;
+use structhcp::core::tour_verifier::TourVerifier;
+use structhcp::pipeline::solver_pipeline::solve_single_graph;
 use std::fs::File;
 use std::io::Write;
 
@@ -20,7 +20,7 @@ fn test_pipeline_on_synthetic_2cut_graph() {
     assert_eq!(v_count, 8);
     assert_eq!(tour.len(), 8);
 
-    let g = cegar_fix::core::file_operations::parse_graph_from_file(tmp_path).unwrap();
+    let g = structhcp::core::file_operations::parse_graph_from_file(tmp_path).unwrap();
     let (valid, err) = TourVerifier::verify(&g, &tour);
     assert!(valid, "Tour must be verified by TourVerifier: {}", err);
 }
@@ -58,12 +58,12 @@ fn test_pipeline_series_cycle() {
     assert_eq!(v_count, 10);
     assert_eq!(tour.len(), 10);
 
-    let g = cegar_fix::core::file_operations::parse_graph_from_file(tmp_path).unwrap();
+    let g = structhcp::core::file_operations::parse_graph_from_file(tmp_path).unwrap();
     let (valid, err) = TourVerifier::verify(&g, &tour);
     assert!(valid, "Cycle tour must be verified: {}", err);
 }
 
-use cegar_fix::pipeline::solver_pipeline::find_graph_file;
+use structhcp::pipeline::solver_pipeline::find_graph_file;
 
 #[test]
 fn test_pipeline_zero_budget_dispatch() {

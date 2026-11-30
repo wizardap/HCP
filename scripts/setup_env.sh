@@ -3,8 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-MANIFEST="$PROJECT_ROOT/src/cegar-fix/Cargo.toml"
-BINARY="$PROJECT_ROOT/src/cegar-fix/target/release/cegar-fix"
+MANIFEST="$PROJECT_ROOT/src/structhcp/Cargo.toml"
+BINARY="$PROJECT_ROOT/src/structhcp/target/release/structhcp"
 
 echo "================================================================="
 echo " StructHCP Solver Environment Setup (Rust / CaDiCaL)"
@@ -57,7 +57,7 @@ else
 fi
 
 # Step 3: Build release binary
-echo "[*] Building cegar-fix in release mode..."
+echo "[*] Building structhcp in release mode..."
 cargo build --release --manifest-path "$MANIFEST"
 echo "[*] Release binary ready: $BINARY"
 

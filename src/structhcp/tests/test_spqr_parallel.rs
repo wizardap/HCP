@@ -1,5 +1,5 @@
-use cegar_fix::core::graph::Graph;
-use cegar_fix::decomp::spqr_parallel::{extract_subcomponent_graph, find_separation_pairs};
+use structhcp::core::graph::Graph;
+use structhcp::decomp::spqr_parallel::{extract_subcomponent_graph, find_separation_pairs};
 
 #[test]
 fn test_find_separation_pair_two_blocks() {

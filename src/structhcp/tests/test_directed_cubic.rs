@@ -1,6 +1,6 @@
-use cegar_fix::core::graph::Graph;
-use cegar_fix::core::tour_verifier::TourVerifier;
-use cegar_fix::solver::directed_cegar::{can_solve_directed_cubic, solve_directed_cubic};
+use structhcp::core::graph::Graph;
+use structhcp::core::tour_verifier::TourVerifier;
+use structhcp::solver::directed_cegar::{can_solve_directed_cubic, solve_directed_cubic};
 use std::path::Path;
 
 fn build_cube_graph() -> Graph {
@@ -80,7 +80,7 @@ fn test_directed_cubic_graph707() {
     ];
     let path = candidates.iter().find(|p| Path::new(p).is_file());
     if let Some(&p) = path {
-        let g = cegar_fix::core::file_operations::parse_graph_from_file(p).expect("parse graph707");
+        let g = structhcp::core::file_operations::parse_graph_from_file(p).expect("parse graph707");
         assert!(can_solve_directed_cubic(&g));
         let start = std::time::Instant::now();
         let tour = solve_directed_cubic(&g, 10.0).expect("solve graph707 within 10s");
@@ -101,7 +101,7 @@ fn test_directed_near_cubic_graph12_and_21() {
         "../../../FHCPCS-col/graph12.col",
     ];
     if let Some(&p) = candidates_12.iter().find(|p| Path::new(p).is_file()) {
-        let g = cegar_fix::core::file_operations::parse_graph_from_file(p).expect("parse graph12");
+        let g = structhcp::core::file_operations::parse_graph_from_file(p).expect("parse graph12");
         assert!(can_solve_directed_cubic(&g), "graph12 must be detected as near-cubic");
         let start = std::time::Instant::now();
         let tour = solve_directed_cubic(&g, 10.0).expect("solve graph12 within 10s");
@@ -119,7 +119,7 @@ fn test_directed_near_cubic_graph12_and_21() {
         "../../../FHCPCS-col/graph21.col",
     ];
     if let Some(&p) = candidates_21.iter().find(|p| Path::new(p).is_file()) {
-        let g = cegar_fix::core::file_operations::parse_graph_from_file(p).expect("parse graph21");
+        let g = structhcp::core::file_operations::parse_graph_from_file(p).expect("parse graph21");
         assert!(can_solve_directed_cubic(&g), "graph21 must be detected as near-cubic");
         let start = std::time::Instant::now();
         let tour = solve_directed_cubic(&g, 15.0).expect("solve graph21 within 15s");

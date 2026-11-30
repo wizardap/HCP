@@ -1,6 +1,6 @@
-use cegar_fix::core::graph::Graph;
-use cegar_fix::core::tour_verifier::TourVerifier;
-use cegar_fix::decomp::spqr_series::{contract_series_chains, expand_series_tour};
+use structhcp::core::graph::Graph;
+use structhcp::core::tour_verifier::TourVerifier;
+use structhcp::decomp::spqr_series::{contract_series_chains, expand_series_tour};
 
 #[test]
 fn test_contract_and_expand_cycle_10() {

@@ -6,13 +6,13 @@
 /// This is the final regression gate for the codebase simplification.
 
 fn solve_and_verify(gid: usize) {
-    let col_path = match cegar_fix::find_graph_file(gid) {
+    let col_path = match structhcp::find_graph_file(gid) {
         Some(p) => p,
         None => {
             panic!("[✗] graph{}: file not found in any candidate path", gid);
         }
     };
-    let result = cegar_fix::solve_single_graph(&col_path, 1800.0, None);
+    let result = structhcp::solve_single_graph(&col_path, 1800.0, None);
     match result {
         Ok((tour, time, vcount)) => {
             println!("[✓] graph{}: SAT_VERIFIED ({} vertices, {:.2}s)", gid, vcount, time);

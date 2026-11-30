@@ -1,8 +1,8 @@
-# StructHCP Solver Architecture (`src/cegar-fix`)
+# StructHCP Solver Architecture (`src/structhcp`)
 
-This document describes the active Rust implementation of **StructHCP** in [`src/cegar-fix/`](../src/cegar-fix/).
+This document describes the active Rust implementation of **StructHCP** in [`src/structhcp/`](../src/structhcp/).
 
-## 1. Module Organization (`src/cegar-fix/src/`)
+## 1. Module Organization (`src/structhcp/src/`)
 
 - **`main.rs` / `lib.rs`**: CLI entry point and public library exports. Maps solver results to standard DIMACS-like output lines (`s SATISFIABLE`, `s UNSATISFIABLE` on `UNSAT`/`Infeasible`/`cut-vertex` errors, and `s UNKNOWN` otherwise).
 - **`core/`**:
@@ -57,8 +57,8 @@ Key invariants enforced across the codebase:
 Run unit and fast integration tests from the repository root (`HCP/`):
 
 ```bash
-cargo test --release --manifest-path src/cegar-fix/Cargo.toml --lib
-cargo test --release --manifest-path src/cegar-fix/Cargo.toml \
+cargo test --release --manifest-path src/structhcp/Cargo.toml --lib
+cargo test --release --manifest-path src/structhcp/Cargo.toml \
   --test test_fast_filters \
   --test test_spqr_series \
   --test test_spqr_parallel \

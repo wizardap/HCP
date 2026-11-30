@@ -1,4 +1,4 @@
-use cegar_fix::assembly::tour_stitcher::stitch_subpath;
+use structhcp::assembly::tour_stitcher::stitch_subpath;
 
 #[test]
 fn test_stitch_forward_subpath() {

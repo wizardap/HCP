@@ -1,5 +1,5 @@
-use cegar_fix::core::graph::Graph;
-use cegar_fix::decomp::fast_filters::check_fast_invariants;
+use structhcp::core::graph::Graph;
+use structhcp::decomp::fast_filters::check_fast_invariants;
 
 #[test]
 fn test_filter_rejects_disconnected() {

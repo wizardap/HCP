@@ -1,5 +1,5 @@
-use cegar_fix::pipeline::options::Options;
-use cegar_fix::pipeline::solver_pipeline::{run_batch, solve_single_graph};
+use structhcp::pipeline::options::Options;
+use structhcp::pipeline::solver_pipeline::{run_batch, solve_single_graph};
 use std::time::Instant;
 
 fn main() {

@@ -1,5 +1,5 @@
-use cegar_fix::core::tour_verifier::TourVerifier;
-use cegar_fix::pipeline::solver_pipeline::solve_single_graph;
+use structhcp::core::tour_verifier::TourVerifier;
+use structhcp::pipeline::solver_pipeline::solve_single_graph;
 use std::fs::File;
 use std::io::Write;
 
@@ -45,11 +45,11 @@ fn test_vertex_permutation_invariance() {
     assert_eq!(res1.0.len(), n as usize);
     assert_eq!(res2.0.len(), n as usize);
 
-    let g1 = cegar_fix::core::file_operations::parse_graph_from_file(tmp_orig).unwrap();
+    let g1 = structhcp::core::file_operations::parse_graph_from_file(tmp_orig).unwrap();
     let (valid1, err1) = TourVerifier::verify(&g1, &res1.0);
     assert!(valid1, "Original tour must be valid: {}", err1);
 
-    let g2 = cegar_fix::core::file_operations::parse_graph_from_file(tmp_perm).unwrap();
+    let g2 = structhcp::core::file_operations::parse_graph_from_file(tmp_perm).unwrap();
     let (valid2, err2) = TourVerifier::verify(&g2, &res2.0);
     assert!(valid2, "Permuted tour must be valid: {}", err2);
 }
@@ -84,11 +84,11 @@ fn test_permutation_invariance_2cut_graph() {
     assert_eq!(res1.0.len(), n as usize);
     assert_eq!(res2.0.len(), n as usize);
 
-    let g1 = cegar_fix::core::file_operations::parse_graph_from_file(tmp_orig).unwrap();
+    let g1 = structhcp::core::file_operations::parse_graph_from_file(tmp_orig).unwrap();
     let (valid1, err1) = TourVerifier::verify(&g1, &res1.0);
     assert!(valid1, "Original 2-cut tour must be valid: {}", err1);
 
-    let g2 = cegar_fix::core::file_operations::parse_graph_from_file(tmp_perm).unwrap();
+    let g2 = structhcp::core::file_operations::parse_graph_from_file(tmp_perm).unwrap();
     let (valid2, err2) = TourVerifier::verify(&g2, &res2.0);
     assert!(valid2, "Permuted 2-cut tour must be valid: {}", err2);
 }

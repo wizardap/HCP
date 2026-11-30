@@ -1,6 +1,6 @@
-use cegar_fix::core::graph::Graph;
-use cegar_fix::core::tour_verifier::TourVerifier;
-use cegar_fix::solver::cegar_engine::{solve_cycle, solve_path};
+use structhcp::core::graph::Graph;
+use structhcp::core::tour_verifier::TourVerifier;
+use structhcp::solver::cegar_engine::{solve_cycle, solve_path};
 use std::collections::HashMap;
 
 fn build_cycle_graph(n: usize) -> Graph {

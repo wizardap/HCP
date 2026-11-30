@@ -33,7 +33,7 @@ OUTPUT_DIR="${3:-benchmark_results}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 GRAPH_DIR="$PROJECT_ROOT/FHCPCS-col"
-SOLVER_BIN="$PROJECT_ROOT/src/cegar-fix/target/release/cegar-fix"
+SOLVER_BIN="$PROJECT_ROOT/src/structhcp/target/release/structhcp"
 RUNLIM_BIN=""
 
 # Create output subdirectories
@@ -90,7 +90,7 @@ ensure_solver() {
 
     if command -v cargo >/dev/null 2>&1; then
         echo "[INFO] Ensuring solver binary is built and up-to-date with cargo..."
-        (cd "$PROJECT_ROOT/src/cegar-fix" && cargo build --release)
+        (cd "$PROJECT_ROOT/src/structhcp" && cargo build --release)
     elif [ -x "$SOLVER_BIN" ]; then
         echo "[WARNING] 'cargo' command not found, but solver binary exists at: $SOLVER_BIN. Proceeding."
     else
