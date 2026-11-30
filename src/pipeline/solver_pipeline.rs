@@ -110,18 +110,68 @@ pub fn verify_and_export(
     Ok((tour.to_vec(), elapsed_time, vertex_count))
 }
 
-/// Unified solving pipeline function:
-/// 1. Load graph from `graph_path` using `file_operations::parse_graph_from_file(graph_path)`.
-/// 2. Check fast topological invariants via `decomp::fast_filters::check_fast_invariants`.
-/// 3. Apply SPQR series degree-2 chain contraction via `decomp::spqr_series`.
-/// 4. Apply SPQR 2-cut separation pair decomposition via `decomp::spqr_parallel`.
-/// 5. Solve rigid skeleton via unified `solver::cegar_engine`.
-/// 6. Reversibly unroll cuts and chains via `assembly::tour_stitcher`.
-/// 7. Verify with `TourVerifier::verify` and optionally export TSPLIB HCP.
+/// Configuration flags controlling formulation selection, contraction, separation pairs, and thresholds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PipelineConfig {
+    pub enable_selection: bool,
+    pub enable_contraction: bool,
+    pub enable_sep_pairs: bool,
+    pub cubic_max_deg: usize,
+    pub hub_min_degree: usize,
+}
+
+impl Default for PipelineConfig {
+    fn default() -> Self {
+        Self {
+            enable_selection: true,
+            enable_contraction: true,
+            enable_sep_pairs: false,
+            cubic_max_deg: 3,
+            hub_min_degree: 400,
+        }
+    }
+}
+
+impl PipelineConfig {
+    pub fn from_options(opts: &Options) -> Self {
+        Self {
+            enable_selection: opts.enable_selection,
+            enable_contraction: opts.enable_contraction,
+            enable_sep_pairs: opts.enable_sep_pairs,
+            cubic_max_deg: opts.cubic_max_deg,
+            hub_min_degree: opts.hub_min_degree,
+        }
+    }
+}
+
+/// Unified solving pipeline function with default StructHCP configuration.
 pub fn solve_single_graph(
     graph_path: &str,
     timeout_secs: f64,
     output_tour_path: Option<&str>,
+) -> Result<(Vec<i32>, f64, usize), SolverPipelineError> {
+    solve_single_graph_with_config(
+        graph_path,
+        timeout_secs,
+        output_tour_path,
+        &PipelineConfig::default(),
+    )
+}
+
+/// Unified solving pipeline function parameterized by `PipelineConfig`:
+/// 1. Load graph from `graph_path` using `file_operations::parse_graph_from_file(graph_path)`.
+/// 2. Check fast topological invariants via `decomp::fast_filters::check_fast_invariants`.
+/// 3. Optionally dispatch specialized formulations (`enable_selection`).
+/// 4. Optionally contract degree-2 series chains (`enable_contraction`).
+/// 5. Optionally decompose 2-cut separation pairs (`enable_sep_pairs`).
+/// 6. Solve rigid skeleton via unified `solver::cegar_engine`.
+/// 7. Reversibly unroll cuts and chains via `assembly::tour_stitcher`.
+/// 8. Verify with `TourVerifier::verify` and optionally export TSPLIB HCP.
+pub fn solve_single_graph_with_config(
+    graph_path: &str,
+    timeout_secs: f64,
+    output_tour_path: Option<&str>,
+    cfg: &PipelineConfig,
 ) -> Result<(Vec<i32>, f64, usize), SolverPipelineError> {
     let start_time = Instant::now();
 
@@ -144,17 +194,23 @@ pub fn solve_single_graph(
 
     // Step 1.5: Fast Topological Decomposition Dispatch
     let rem_timeout = (deadline - Instant::now()).as_secs_f64();
-    if rem_timeout > 1.0 {
-        if hub_cluster::can_solve_bipartite(&g) {
-            if let Some(tour) = hub_cluster::solve_bipartite(&g, rem_timeout) {
+    if cfg.enable_selection && rem_timeout > 1.0 {
+        if hub_cluster::can_solve_bipartite_with_threshold(&g, cfg.hub_min_degree) {
+            if let Some(tour) =
+                hub_cluster::solve_bipartite_with_threshold(&g, rem_timeout, cfg.hub_min_degree)
+            {
                 return verify_and_export(&g, &tour, start_time, output_tour_path);
             }
         } else if alternating_pairs::can_solve_alternating_pairs(&g) {
             if let Some(tour) = alternating_pairs::solve_alternating_pairs(&g, rem_timeout) {
                 return verify_and_export(&g, &tour, start_time, output_tour_path);
             }
-        } else if directed_cegar::can_solve_directed_cubic(&g) {
-            println!("[pipeline] Detected cubic/near-cubic graph with {} vertices. Dispatching to directed CEGAR...", g.adjacency_list.len());
+        } else if directed_cegar::can_solve_directed_with_max_deg(&g, cfg.cubic_max_deg) {
+            println!(
+                "[pipeline] Detected cubic/near-cubic graph with {} vertices (max_deg <= {}). Dispatching to directed CEGAR...",
+                g.adjacency_list.len(),
+                cfg.cubic_max_deg
+            );
             match directed_cegar::solve_directed_cubic(&g, rem_timeout) {
                 Ok(tour) => {
                     return verify_and_export(&g, &tour, start_time, output_tour_path);
@@ -178,24 +234,34 @@ pub fn solve_single_graph(
     }
 
     // Step 2: Contract series chains using crate::decomp::spqr_series::contract_series_chains
-    let series_decomp = contract_series_chains(&g);
+    let (work_g, chain_map) = if cfg.enable_contraction {
+        let series_decomp = contract_series_chains(&g);
 
-    // Guard against over-contraction (if contracted graph has < 3 vertices, use original graph)
-    let (work_g, chain_map) = if series_decomp.contracted_g.adjacency_list.len() >= 3 {
-        // If contracted_g has no 2-cut, but g itself does, prefer g
-        let pairs = find_separation_pairs(&series_decomp.contracted_g);
-        if pairs.is_empty() {
-            let orig_pairs = find_separation_pairs(&g);
-            let has_nontrivial = orig_pairs.iter().any(|p| {
-                p.components.len() == 2 && p.components[0].len() >= 2 && p.components[1].len() >= 2
-            });
-            if has_nontrivial {
-                (g.clone(), std::collections::HashMap::new())
+        // Guard against over-contraction (if contracted graph has < 3 vertices, use original graph)
+        if series_decomp.contracted_g.adjacency_list.len() >= 3 {
+            if cfg.enable_sep_pairs {
+                // If contracted_g has no 2-cut, but g itself does, prefer g when 2-cut reduction is enabled
+                let pairs = find_separation_pairs(&series_decomp.contracted_g);
+                if pairs.is_empty() {
+                    let orig_pairs = find_separation_pairs(&g);
+                    let has_nontrivial = orig_pairs.iter().any(|p| {
+                        p.components.len() == 2
+                            && p.components[0].len() >= 2
+                            && p.components[1].len() >= 2
+                    });
+                    if has_nontrivial {
+                        (g.clone(), std::collections::HashMap::new())
+                    } else {
+                        (series_decomp.contracted_g, series_decomp.chain_map)
+                    }
+                } else {
+                    (series_decomp.contracted_g, series_decomp.chain_map)
+                }
             } else {
                 (series_decomp.contracted_g, series_decomp.chain_map)
             }
         } else {
-            (series_decomp.contracted_g, series_decomp.chain_map)
+            (g.clone(), std::collections::HashMap::new())
         }
     } else {
         (g.clone(), std::collections::HashMap::new())
@@ -205,7 +271,7 @@ pub fn solve_single_graph(
     let mut cur_g = work_g;
     let mut stitched_cuts: Vec<(i32, i32, Vec<i32>)> = Vec::new();
 
-    while cur_g.adjacency_list.len() >= 4 {
+    while cfg.enable_sep_pairs && cur_g.adjacency_list.len() >= 4 {
         let elapsed = start_time.elapsed().as_secs_f64();
         if elapsed >= timeout_secs {
             return Err(SolverPipelineError {
@@ -431,17 +497,19 @@ pub fn save_checkpoint_atomic(results: &[BatchItemResult], checkpoint_path: &str
 /// Executes the batch runner over options specified in `Options`.
 pub fn run_batch(opts: &Options) -> Vec<BatchItemResult> {
     let tour_dir = opts.output_tour_file.as_deref().unwrap_or("scratch/suite_a_tours");
-    run_batch_range(
+    let cfg = PipelineConfig::from_options(opts);
+    run_batch_range_with_config(
         opts.batch_start,
         opts.batch_end,
         opts.workers,
         opts.timeout,
         &opts.checkpoint,
         Some(tour_dir),
+        &cfg,
     )
 }
 
-/// Executes the batch runner over graph IDs `[start, end]`.
+/// Executes the batch runner over graph IDs `[start, end]` using default configuration.
 pub fn run_batch_range(
     start: usize,
     end: usize,
@@ -449,6 +517,27 @@ pub fn run_batch_range(
     timeout_secs: f64,
     checkpoint_path: &str,
     output_tour_dir: Option<&str>,
+) -> Vec<BatchItemResult> {
+    run_batch_range_with_config(
+        start,
+        end,
+        workers,
+        timeout_secs,
+        checkpoint_path,
+        output_tour_dir,
+        &PipelineConfig::default(),
+    )
+}
+
+/// Executes the batch runner over graph IDs `[start, end]` with explicit `PipelineConfig`.
+pub fn run_batch_range_with_config(
+    start: usize,
+    end: usize,
+    workers: usize,
+    timeout_secs: f64,
+    checkpoint_path: &str,
+    output_tour_dir: Option<&str>,
+    cfg: &PipelineConfig,
 ) -> Vec<BatchItemResult> {
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(workers)
@@ -504,7 +593,12 @@ pub fn run_batch_range(
                     let tour_out = output_tour_dir.map(|dir| {
                         format!("{}/tour_graph{}.hcp", dir.trim_end_matches('/'), gid)
                     });
-                    let res = solve_single_graph(graph_path, timeout_secs, tour_out.as_deref());
+                    let res = solve_single_graph_with_config(
+                        graph_path,
+                        timeout_secs,
+                        tour_out.as_deref(),
+                        cfg,
+                    );
                     let elapsed = start_t.elapsed().as_secs_f64();
 
                     let item = match res {

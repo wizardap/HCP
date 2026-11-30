@@ -10,10 +10,8 @@ use std::time::{Duration, Instant};
 /// Checks if graph `g` is suitable for directed 2-loop CEGAR.
 /// Covers:
 ///   - Pure 3-regular (cubic) graphs: all vertices have degree exactly 3.
-///   - Near-cubic graphs: min_degree >= 3, max_degree <= 6.
-///     No degree-2 vertices means no series contraction needed.
-///     Max degree <= 6 keeps AMO clause count manageable (at most 15 per vertex).
-pub fn can_solve_directed_cubic(g: &Graph) -> bool {
+///   - Near-cubic graphs (when `max_allowed_deg > 3`): min_degree >= 3, max_degree <= max_allowed_deg.
+pub fn can_solve_directed_with_max_deg(g: &Graph, max_allowed_deg: usize) -> bool {
     let n = g.adjacency_list.len();
     if n < 4 {
         return false;
@@ -25,7 +23,11 @@ pub fn can_solve_directed_cubic(g: &Graph) -> bool {
         if d < min_deg { min_deg = d; }
         if d > max_deg { max_deg = d; }
     }
-    min_deg >= 3 && max_deg <= 6
+    min_deg >= 3 && max_deg <= max_allowed_deg
+}
+
+pub fn can_solve_directed_cubic(g: &Graph) -> bool {
+    can_solve_directed_with_max_deg(g, 6)
 }
 
 /// Solves Hamiltonian cycle on 3-regular graph `g` using Directed 2-Loop SAT-CEGAR.

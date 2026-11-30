@@ -20,19 +20,30 @@ pub struct BipartitePartition {
 }
 
 pub fn can_solve_bipartite(raw_g: &Graph) -> bool {
+    can_solve_bipartite_with_threshold(raw_g, 400)
+}
+
+pub fn can_solve_bipartite_with_threshold(raw_g: &Graph, min_hub_degree: usize) -> bool {
     let super_hubs_count = raw_g
         .adjacency_list
         .iter()
-        .filter(|&(_, nbrs)| nbrs.len() >= 400)
+        .filter(|&(_, nbrs)| nbrs.len() >= min_hub_degree)
         .count();
     super_hubs_count == 5 || super_hubs_count == 10
 }
 
 pub fn detect_and_partition(raw_g: &Graph) -> Option<BipartitePartition> {
+    detect_and_partition_with_threshold(raw_g, 400)
+}
+
+pub fn detect_and_partition_with_threshold(
+    raw_g: &Graph,
+    min_hub_degree: usize,
+) -> Option<BipartitePartition> {
     let mut super_hubs: Vec<i32> = raw_g
         .adjacency_list
         .iter()
-        .filter(|&(_, nbrs)| nbrs.len() >= 400)
+        .filter(|&(_, nbrs)| nbrs.len() >= min_hub_degree)
         .map(|(&u, _)| u)
         .collect();
     super_hubs.sort_unstable();
@@ -811,10 +822,18 @@ pub fn solve_cluster_path(
 }
 
 pub fn solve_bipartite(raw_g: &Graph, timeout_secs: f64) -> Option<Vec<i32>> {
+    solve_bipartite_with_threshold(raw_g, timeout_secs, 400)
+}
+
+pub fn solve_bipartite_with_threshold(
+    raw_g: &Graph,
+    timeout_secs: f64,
+    min_hub_degree: usize,
+) -> Option<Vec<i32>> {
     let t_start = Instant::now();
     let deadline = t_start + std::time::Duration::from_secs_f64(timeout_secs);
 
-    let partition = detect_and_partition(raw_g)?;
+    let partition = detect_and_partition_with_threshold(raw_g, min_hub_degree)?;
     println!(
         "[hub_cluster] Partitioned into {} clusters and {} connectors",
         partition.clusters.len(),

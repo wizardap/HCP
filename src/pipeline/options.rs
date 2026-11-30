@@ -10,6 +10,11 @@ pub struct Options {
     pub graph_file: String,
     pub timeout: f64,
     pub output_tour_file: Option<String>,
+    pub enable_selection: bool,
+    pub enable_contraction: bool,
+    pub enable_sep_pairs: bool,
+    pub cubic_max_deg: usize,
+    pub hub_min_degree: usize,
 }
 
 impl Default for Options {
@@ -23,6 +28,11 @@ impl Default for Options {
             graph_file: String::new(),
             timeout: 1800.0,
             output_tour_file: None,
+            enable_selection: true,
+            enable_contraction: true,
+            enable_sep_pairs: false,
+            cubic_max_deg: 3,
+            hub_min_degree: 400,
         }
     }
 }
@@ -52,6 +62,31 @@ impl Options {
         let output_tour_file = matches
             .value_of("output-tour")
             .map(|s| s.to_string());
+        let enable_selection = !matches.is_present("no-selection");
+        let enable_contraction = !matches.is_present("no-contract");
+        let enable_sep_pairs = matches.is_present("enable-sep-pairs");
+        let cubic_max_deg = matches
+            .value_of("cubic-max-deg")
+            .map(|v| {
+                v.parse::<usize>()
+                    .map_err(|_| "Invalid integer for --cubic-max-deg".to_string())
+            })
+            .transpose()?
+            .unwrap_or(3);
+        if cubic_max_deg < 3 {
+            return Err("--cubic-max-deg must be >= 3".to_string());
+        }
+        let hub_min_degree = matches
+            .value_of("hub-min-degree")
+            .map(|v| {
+                v.parse::<usize>()
+                    .map_err(|_| "Invalid integer for --hub-min-degree".to_string())
+            })
+            .transpose()?
+            .unwrap_or(400);
+        if hub_min_degree < 1 {
+            return Err("--hub-min-degree must be >= 1".to_string());
+        }
 
         // Check if batch mode is requested
         if let Some(mut batch_vals) = matches.values_of("batch") {
@@ -83,6 +118,11 @@ impl Options {
                 graph_file: String::new(),
                 timeout,
                 output_tour_file,
+                enable_selection,
+                enable_contraction,
+                enable_sep_pairs,
+                cubic_max_deg,
+                hub_min_degree,
             });
         }
 
@@ -108,6 +148,11 @@ impl Options {
             graph_file,
             timeout,
             output_tour_file,
+            enable_selection,
+            enable_contraction,
+            enable_sep_pairs,
+            cubic_max_deg,
+            hub_min_degree,
         })
     }
 }
@@ -376,6 +421,40 @@ pub fn get_options_app() -> clap::App<'static> {
                 .help("Disable Alternating Port Engine")
                 .takes_value(false),
         )
+        .arg(
+            Arg::with_name("no-selection")
+                .long("no-selection")
+                .help("Disable specialized formulation selection (Step 1.5)")
+                .takes_value(false),
+        )
+        .arg(
+            Arg::with_name("no-contract")
+                .long("no-contract")
+                .help("Disable degree-2 series path contraction (Step 2)")
+                .takes_value(false),
+        )
+        .arg(
+            Arg::with_name("enable-sep-pairs")
+                .long("enable-sep-pairs")
+                .help("Enable optional 2-cut separation-pair reduction (Step 3)")
+                .takes_value(false),
+        )
+        .arg(
+            Arg::with_name("cubic-max-deg")
+                .long("cubic-max-deg")
+                .value_name("N")
+                .help("Maximum vertex degree allowed for directed CEGAR branch (default: 3)")
+                .takes_value(true)
+                .default_value("3"),
+        )
+        .arg(
+            Arg::with_name("hub-min-degree")
+                .long("hub-min-degree")
+                .value_name("TAU")
+                .help("Minimum hub vertex degree threshold for high-degree cluster branch (default: 400)")
+                .takes_value(true)
+                .default_value("400"),
+        )
 }
 
 #[cfg(test)]
@@ -403,6 +482,36 @@ mod tests {
         assert_eq!(opts.graph_file, "test.col");
         assert_eq!(opts.timeout, 15.0);
         assert!(!opts.batch_mode);
+        assert!(opts.enable_selection);
+        assert!(opts.enable_contraction);
+        assert!(!opts.enable_sep_pairs);
+        assert_eq!(opts.cubic_max_deg, 3);
+        assert_eq!(opts.hub_min_degree, 400);
+    }
+
+    #[test]
+    fn test_options_ablation_and_threshold_flags() {
+        let app = get_options_app();
+        let matches = app
+            .try_get_matches_from(vec![
+                "structhcp",
+                "-i",
+                "test.col",
+                "--no-selection",
+                "--no-contract",
+                "--enable-sep-pairs",
+                "--cubic-max-deg",
+                "6",
+                "--hub-min-degree",
+                "300",
+            ])
+            .unwrap();
+        let opts = Options::try_from_matches(&matches).unwrap();
+        assert!(!opts.enable_selection);
+        assert!(!opts.enable_contraction);
+        assert!(opts.enable_sep_pairs);
+        assert_eq!(opts.cubic_max_deg, 6);
+        assert_eq!(opts.hub_min_degree, 300);
     }
 
     #[test]

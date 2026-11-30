@@ -28,6 +28,17 @@ fi
 START_ID="${1:-1}"
 END_ID="${2:-1001}"
 OUTPUT_DIR="${3:-benchmark_results}"
+if [ "$#" -ge 3 ]; then
+    shift 3
+elif [ "$#" -eq 2 ]; then
+    shift 2
+elif [ "$#" -eq 1 ]; then
+    shift 1
+fi
+EXTRA_SOLVER_ARGS=("$@")
+TIMEOUT_SEC="${TIMEOUT_SEC:-1800}"
+MEM_LIMIT_MB="${MEM_LIMIT_MB:-7168}"
+GRAPH_ID_LIST_FILE="${GRAPH_ID_LIST_FILE:-}"
 
 # --- Paths Resolution ---
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -106,7 +117,7 @@ ensure_solver() {
     fi
 }
 
-# --- Function: CPU Core Throttling (Leave 1 Core Free) ---
+# --- Function: CPU Core Throttling (Capped at 3 Worker Threads per Thesis Protocol) ---
 setup_cpu_cores() {
     local TOTAL_CPUS
     TOTAL_CPUS=$(nproc)
@@ -118,8 +129,8 @@ setup_cpu_cores() {
         CPU_AFFINITY="0"
     fi
 
-    export RAYON_NUM_THREADS="$USABLE_CPUS"
-    export OMP_NUM_THREADS="$USABLE_CPUS"
+    export RAYON_NUM_THREADS="${RAYON_NUM_THREADS:-3}"
+    export OMP_NUM_THREADS="${OMP_NUM_THREADS:-3}"
 
     if command -v taskset >/dev/null 2>&1; then
         TASKSET_PREFIX="taskset -c $CPU_AFFINITY"
@@ -160,10 +171,15 @@ fi
 echo "=============================================================================="
 echo " HCP Benchmark Runner Initialized"
 echo " Target Range  : Graph $START_ID to Graph $END_ID"
+if [ -n "$GRAPH_ID_LIST_FILE" ]; then
+echo " Graph ID List : $GRAPH_ID_LIST_FILE"
+fi
 echo " Solver Binary : $SOLVER_BIN"
+echo " Extra Flags   : ${EXTRA_SOLVER_ARGS[*]:-(default StructHCP)}"
 echo " Runlim Binary : $RUNLIM_BIN"
-echo " Time Limit    : 1800 seconds (real/wall-clock limit)"
-echo " Memory Limit  : 7168 MB (7 GB)"
+echo " Time Limit    : $TIMEOUT_SEC seconds (real/wall-clock limit)"
+echo " Memory Limit  : $MEM_LIMIT_MB MB"
+echo " Threads       : RAYON_NUM_THREADS=$RAYON_NUM_THREADS, OMP_NUM_THREADS=$OMP_NUM_THREADS"
 echo " CPU Allocation: $USABLE_CPUS cores allocated (1 core reserved for system safety)"
 if [ -n "$TASKSET_PREFIX" ]; then
 echo " CPU Affinity  : cores $CPU_AFFINITY"
@@ -173,7 +189,22 @@ echo " Results CSV   : $CSV_FILE"
 echo "=============================================================================="
 
 # --- Benchmark Execution Loop ---
-TOTAL_COUNT=$((END_ID - START_ID + 1))
+TARGET_GIDS=()
+if [ -n "$GRAPH_ID_LIST_FILE" ]; then
+    while IFS= read -r raw_gid || [ -n "$raw_gid" ]; do
+        raw_gid="${raw_gid%%#*}"
+        raw_gid="$(echo "$raw_gid" | tr -d '[:space:]')"
+        if [[ "$raw_gid" =~ ^[0-9]+$ ]]; then
+            TARGET_GIDS+=("$raw_gid")
+        fi
+    done < "$GRAPH_ID_LIST_FILE"
+else
+    for ((gid = START_ID; gid <= END_ID; gid++)); do
+        TARGET_GIDS+=("$gid")
+    done
+fi
+
+TOTAL_COUNT="${#TARGET_GIDS[@]}"
 PROCESSED_COUNT=0
 SAT_COUNT=0
 UNSAT_COUNT=0
@@ -181,7 +212,7 @@ TIMEOUT_COUNT=0
 MEMOUT_COUNT=0
 ERROR_COUNT=0
 
-for ((gid = START_ID; gid <= END_ID; gid++)); do
+for gid in "${TARGET_GIDS[@]}"; do
     GRAPH_PATH="$GRAPH_DIR/graph${gid}.col"
     PROCESSED_COUNT=$((PROCESSED_COUNT + 1))
 
@@ -206,11 +237,12 @@ for ((gid = START_ID; gid <= END_ID; gid++)); do
     TOUR_FILE="$TOUR_DIR/graph_${gid}.hcp"
 
     EXIT_CODE=0
-    # Execute runlim with real time limit 1800s, space limit 7168 MB (7GB)
-    $RUNLIM_BIN -r 1800 -s 7168 -o "$RUNLIM_LOG" \
+    # Execute runlim with real time limit and memory limit
+    $RUNLIM_BIN -r "$TIMEOUT_SEC" -s "$MEM_LIMIT_MB" -o "$RUNLIM_LOG" \
         $TASKSET_PREFIX "$SOLVER_BIN" \
         -i "$GRAPH_PATH" \
-        --timeout 1800 \
+        --timeout "$TIMEOUT_SEC" \
+        ${EXTRA_SOLVER_ARGS[@]+"${EXTRA_SOLVER_ARGS[@]}"} \
         -o "$TOUR_FILE" > "$SOLVER_LOG" 2>&1 || EXIT_CODE=$?
 
     # --- Metrics Extraction from runlim ---
@@ -262,8 +294,8 @@ for ((gid = START_ID; gid <= END_ID; gid++)); do
         STATUS="UNSAT"
         UNSAT_COUNT=$((UNSAT_COUNT + 1))
         SOLVE_TIME="$RUNLIM_REAL"
-    # Check for solver timeout string or 1800s wall time
-    elif grep -qi "TIMEOUT" "$SOLVER_LOG" || (( $(echo "$RUNLIM_REAL >= 1800.0" | bc -l 2>/dev/null || echo 0) )); then
+    # Check for solver timeout string or wall time >= TIMEOUT_SEC
+    elif grep -qi "TIMEOUT" "$SOLVER_LOG" || (( $(echo "$RUNLIM_REAL >= $TIMEOUT_SEC" | bc -l 2>/dev/null || echo 0) )); then
         STATUS="TIMEOUT"
         SOLVE_TIME="$RUNLIM_REAL"
         TIMEOUT_COUNT=$((TIMEOUT_COUNT + 1))
