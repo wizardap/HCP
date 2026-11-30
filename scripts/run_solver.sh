@@ -11,8 +11,8 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-MANIFEST="$PROJECT_ROOT/src/structhcp/Cargo.toml"
-BINARY="$PROJECT_ROOT/src/structhcp/target/release/structhcp"
+MANIFEST="$PROJECT_ROOT/Cargo.toml"
+BINARY="$PROJECT_ROOT/target/release/structhcp"
 
 if [ ! -x "$BINARY" ]; then
     echo "[*] Release binary not found. Building structhcp..."

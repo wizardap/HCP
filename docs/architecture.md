@@ -1,8 +1,8 @@
-# StructHCP Solver Architecture (`src/structhcp`)
+# StructHCP Solver Architecture (`src/`)
 
-This document describes the active Rust implementation of **StructHCP** in [`src/structhcp/`](../src/structhcp/).
+This document describes the active Rust implementation of **StructHCP** rooted at [`Cargo.toml`](../Cargo.toml) and [`src/`](../src/).
 
-## 1. Module Organization (`src/structhcp/src/`)
+## 1. Module Organization (`src/`)
 
 - **`main.rs` / `lib.rs`**: CLI entry point and public library exports. Maps solver results to standard DIMACS-like output lines (`s SATISFIABLE`, `s UNSATISFIABLE` on `UNSAT`/`Infeasible`/`cut-vertex` errors, and `s UNKNOWN` otherwise).
 - **`core/`**:
@@ -57,8 +57,8 @@ Key invariants enforced across the codebase:
 Run unit and fast integration tests from the repository root (`HCP/`):
 
 ```bash
-cargo test --release --manifest-path src/structhcp/Cargo.toml --lib
-cargo test --release --manifest-path src/structhcp/Cargo.toml \
+cargo test --release --lib
+cargo test --release \
   --test test_fast_filters \
   --test test_spqr_series \
   --test test_spqr_parallel \

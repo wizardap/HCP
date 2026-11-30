@@ -1,6 +1,5 @@
 # Build artifacts
 target/
-src/cegar-fix/target/
 *.o
 *.a
 
@@ -17,7 +16,6 @@ __pycache__/
 *.swp
 bin/
 scratch/
-src/cegar-fix/scratch/
 output/
 output_tours/
 demo_output/

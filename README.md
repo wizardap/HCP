@@ -4,14 +4,17 @@
 
 ## 1. Tổng quan
 
-**StructHCP** là bộ giải chính xác cho bài toán Chu trình Hamilton (HCP) trên đồ thị vô hướng, hiện thực hoàn toàn bằng **Rust** (`src/structhcp`) trên nền `RustSAT 0.6.1` và `CaDiCaL` (`rustsat-cadical 0.4.1`). Hệ thống kiểm tra các bộ lọc điều kiện cần tuyến tính $O(|V|+|E|)$, định tuyến *de novo* đồ thị qua bốn nhánh biểu diễn (**Cụm bậc cao** $\to$ **Chuỗi ghép cặp** $\to$ **Đồ thị bậc ba có hướng** $\to$ **Mặc định tổng quát** với co rút đường đi bậc hai và cơ chế dự phòng đầy đủ), cuối cùng kiểm chứng độc lập trên đồ thị gốc bằng `TourVerifier` trước khi kết luận `s SATISFIABLE`. Chi tiết xem tại [`docs/architecture.md`](docs/architecture.md).
+**StructHCP** là bộ giải chính xác cho bài toán Chu trình Hamilton (HCP) trên đồ thị vô hướng, được cài đặt bằng **Rust** (`src/`) trên nền `RustSAT 0.6.1` và `CaDiCaL` (`rustsat-cadical 0.4.1`). Hệ thống kiểm tra các bộ lọc điều kiện cần tuyến tính $O(|V|+|E|)$, định tuyến đồ thị theo cấu trúc qua bốn nhánh biểu diễn (**Cụm bậc cao** $\to$ **Chuỗi ghép cặp** $\to$ **Đồ thị bậc ba có hướng** $\to$ **Mặc định tổng quát** với co rút đường đi bậc hai và cơ chế dự phòng đầy đủ), cuối cùng kiểm chứng độc lập trên đồ thị gốc bằng `TourVerifier` trước khi kết luận `s SATISFIABLE`. Chi tiết xem tại [`docs/architecture.md`](docs/architecture.md).
 
 ## 2. Cấu trúc thư mục
 
 ```text
 HCP/
+├── Cargo.toml       # Cấu hình gói Rust `structhcp` và các thư viện phụ thuộc
+├── Cargo.lock       # Khóa phiên bản phụ thuộc phục vụ tái lập bản dựng
+├── src/             # Mã nguồn Rust của bộ giải StructHCP
+├── tests/           # Bộ kiểm thử đơn vị và kiểm thử tích hợp của bộ giải
 ├── README.md        # Hướng dẫn cài đặt, chạy thử, demo và kết quả
-├── src/structhcp/   # Mã nguồn Rust và bộ kiểm thử của bộ giải StructHCP
 ├── references/      # Các bài báo, luận văn khoa học trích dẫn (PDF)
 ├── FHCPCS-col/      # 1.001 đồ thị chuẩn FHCP Challenge Set (định dạng .col)
 ├── data/            # Bảng CSV thời gian chạy các bộ giải đối chiếu
@@ -21,7 +24,7 @@ HCP/
 ```
 
 - **Thư viện tái sử dụng:** `rustsat 0.6.1`, `rustsat-cadical 0.4.1` (CaDiCaL 1.9.4), `rayon 1.8`, `clap 3.0.5`, `serde`/`serde_json`, `anyhow`, `log`/`env_logger`, công cụ `Runlim`.
-- **Phần tự thiết kế & cài đặt (`src/structhcp/src/`):** bốn bộ lọc tuyến tính (`decomp/fast_filters.rs`), co rút đường đi bậc hai $(H, F, \rho)$ và tách cặp đỉnh tùy chọn (`spqr_series.rs`, `spqr_parallel.rs`), nhận diện và mã hóa bốn nhánh (`hub_cluster.rs`, `alternating_pairs.rs`, `directed_cegar.rs`, `cegar_engine.rs`), khôi phục và kiểm chứng (`tour_stitcher.rs`, `tour_verifier.rs`, `pipeline/`).
+- **Phần tự thiết kế & cài đặt (`src/`):** bốn bộ lọc tuyến tính (`decomp/fast_filters.rs`), co rút đường đi bậc hai $(H, F, \rho)$ và tách cặp đỉnh tùy chọn (`spqr_series.rs`, `spqr_parallel.rs`), nhận diện và mã hóa bốn nhánh (`hub_cluster.rs`, `alternating_pairs.rs`, `directed_cegar.rs`, `cegar_engine.rs`), khôi phục và kiểm chứng (`tour_stitcher.rs`, `tour_verifier.rs`, `pipeline/`).
 
 ## 3. Cài đặt & Biên dịch
 
@@ -31,7 +34,7 @@ Yêu cầu Linux có toolchain C/C++ (`gcc`, `g++`, `make`, `cmake`, `pkg-config
 chmod +x scripts/*.sh
 ./scripts/setup_env.sh                 # Dùng --install-deps nếu máy chưa có gcc/g++
 # Hoặc biên dịch thủ công:
-cargo build --release --manifest-path src/structhcp/Cargo.toml
+cargo build --release
 ```
 
 ## 4. Chạy thử & Demo
@@ -59,8 +62,8 @@ cargo build --release --manifest-path src/structhcp/Cargo.toml
 ## 5. Kiểm thử & Tái lập thực nghiệm
 
 ```bash
-cargo test --release --manifest-path src/structhcp/Cargo.toml --lib
-cargo test --release --manifest-path src/structhcp/Cargo.toml \
+cargo test --release --lib
+cargo test --release \
   --test test_fast_filters --test test_spqr_series --test test_spqr_parallel \
   --test test_tour_stitcher --test test_tour_verifier --test test_cegar_engine \
   --test test_block_solver --test test_principled_invariance --test test_principled_pipeline \
@@ -72,7 +75,7 @@ cargo test --release --manifest-path src/structhcp/Cargo.toml \
 ## 6. Kết quả chính
 
 - **FHCP Challenge Set (`1.001` đồ thị, `1.800`s, `7.168` MB):** giải **`826 / 1.001`** (so với `741` trên đồ thị gốc), giảm **PAR-2 `32,9%`** (`967,4`s $\to$ `649,4`s); giải **`34 / 51`** đồ thị mà HCup và Cut-set CEGAR cùng bỏ sót (nâng độ phủ hợp nhất lên `984 / 1.001`), gồm `12` nghiệm ngoài hợp SAT và `6` nghiệm ngoài mọi kết quả chính xác đã đối chiếu.
-- **Flinders Labelled Cubic (`2.199` đồ thị, $|V| \le 18$, `5`s):** độ chính xác **`100%`** trên cả `1.927` thể hiện `UNSAT` và `272` thể hiện `SAT`.
+- **Flinders Labeled Cubic (`2.199` đồ thị, $|V| \le 18$, `5`s):** độ chính xác **`100%`** trên cả `1.927` đồ thị phi-Hamilton (`UNSAT`) và `272` đồ thị Hamilton (`SAT`).
 
 ## 7. Tài liệu tham khảo & Minh bạch AI
 
