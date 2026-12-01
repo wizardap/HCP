@@ -11,6 +11,7 @@ Analyze StructHCP and Cut-set CEGAR benchmark CSVs for UET-VNU Thesis Chapter 4:
 import argparse
 import csv
 import glob
+import json
 import math
 import os
 import statistics
@@ -460,17 +461,60 @@ def main():
     # Optional Hub sensitivity
     if args.hub_dir and os.path.isdir(args.hub_dir):
         lines.append("## 5. Hub-Degree Threshold Sensitivity (STT 30)")
-        lines.append("| tau | Matched | Solved | t_50 (s) | PAR-2 (subset 91) |")
-        lines.append("| ---: | ---: | ---: | ---: | ---: |")
-        for sub in sorted(glob.glob(os.path.join(args.hub_dir, "tau_*"))):
-            tau = int(os.path.basename(sub).replace("tau_", ""))
-            csv_p = os.path.join(sub, "benchmark_results.csv")
-            recs = load_benchmark_csv([csv_p])
-            if not recs:
-                continue
-            # Count how many in this set had |Q(tau)| in {5, 10}
-            s = summarize_config(recs)
-            lines.append(f"| {tau} | {s['total']} | {s['solved']} | {s['t50']:.2f} | {s['par2']:.1f} |")
+        map_path = os.path.join(args.hub_dir, "hub_sensitivity_map.json")
+        if os.path.isfile(map_path):
+            with open(map_path, "r", encoding="utf-8") as mf:
+                hmap = json.load(mf)
+            taus = hmap["taus"]
+            union_gids = hmap["union_gids"]
+            mapping = hmap["mapping"]
+            unique_recs = {}
+            for rt_str in hmap.get("unique_runs_by_tau", {}):
+                csv_p = os.path.join(args.hub_dir, f"tau_{rt_str}", "benchmark_results.csv")
+                unique_recs[int(rt_str)] = load_benchmark_csv([csv_p])
+            def_recs = loaded["default"][1] if "default" in loaded else {}
+            nosel_recs = loaded["no_selection"][1] if "no_selection" in loaded else {}
+
+            lines.append(f"Reconstructed across `{len(union_gids)}` union graphs using deduplicated `hub_sensitivity_map.json`:")
+            lines.append("| tau | Triggered (|Q| in {5,10}) | Available / " + str(len(union_gids)) + " | Solved | TO | MO | t_50 (s) | PAR-2 (union) |")
+            lines.append("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+            for t in taus:
+                t_key = str(t)
+                triggered = 0
+                reconstructed = {}
+                for gid in union_gids:
+                    info = mapping[str(gid)][t_key]
+                    src = info["source"]
+                    if src != "no_selection":
+                        triggered += 1
+                    if src == "unique":
+                        rt = info["run_tau"]
+                        if gid in unique_recs.get(rt, {}):
+                            reconstructed[gid] = unique_recs[rt][gid]
+                    elif src == "default":
+                        if gid in def_recs:
+                            reconstructed[gid] = def_recs[gid]
+                    elif src == "no_selection":
+                        if gid in nosel_recs:
+                            reconstructed[gid] = nosel_recs[gid]
+                s = summarize_config(reconstructed)
+                if s:
+                    lines.append(
+                        f"| {t} | {triggered} | {s['total']} | {s['solved']} | {s['to']} | {s['mo']} | {s['t50']:.2f} | {s['par2']:.1f} |"
+                    )
+                else:
+                    lines.append(f"| {t} | {triggered} | 0 | 0 | 0 | 0 | 0.00 | 0.0 |")
+        else:
+            lines.append("| tau | Matched | Solved | t_50 (s) | PAR-2 (subset) |")
+            lines.append("| ---: | ---: | ---: | ---: | ---: |")
+            for sub in sorted(glob.glob(os.path.join(args.hub_dir, "tau_*"))):
+                tau = int(os.path.basename(sub).replace("tau_", ""))
+                csv_p = os.path.join(sub, "benchmark_results.csv")
+                recs = load_benchmark_csv([csv_p])
+                if not recs:
+                    continue
+                s = summarize_config(recs)
+                lines.append(f"| {tau} | {s['total']} | {s['solved']} | {s['t50']:.2f} | {s['par2']:.1f} |")
         lines.append("")
 
     # Optional Flinders cubic
